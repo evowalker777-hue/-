@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Паки">
+<meta name="theme-color" content="#1a1a2e">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Открытие паков</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+  color: #eee; min-height: 100vh; padding: 16px; padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+h1 { font-size: 22px; text-align: center; margin-bottom: 16px; }
+h2 { font-size: 17px; margin-bottom: 10px; color: #a0a0ff; }
+.tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+.tab {
+  flex: 1; padding: 12px; border-radius: 12px; background: #2a2a4a; border: none;
+  color: #ccc; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.tab.active { background: #4a4aff; color: #fff; }
+.panel { display: none; }
+.panel.active { display: block; }
+.btn {
+  display: block; width: 100%; padding: 16px; border-radius: 14px; border: none;
+  background: linear-gradient(135deg, #4a4aff, #7a4aff); color: #fff; font-size: 17px;
+  font-weight: 700; cursor: pointer; margin-bottom: 12px;
+}
+.btn:disabled { opacity: 0.4; cursor: default; }
+.btn-small {
+  padding: 10px 16px; border-radius: 10px; border: none; background: #3a3a5a;
+  color: #fff; font-size: 14px; cursor: pointer;
+}
+.card-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.card-item {
+  background: #2a2a4a; border-radius: 10px; padding: 8px; text-align: center;
+  position: relative; overflow: hidden;
+}
+.card-item img { width: 100%; aspect-ratio: 3/4; object-fit: cover; border-radius: 6px; }
+.card-item .name { font-size: 11px; margin-top: 4px; }
+.card-item .rarity { font-size: 10px; font-weight: 700; }
+.rarity-common { color: #9aa; }
+.rarity-rare { color: #4af; }
+.rarity-epic { color: #a4f; }
+.rarity-legendary { color: #fa0; }
+.pack-result {
+  text-align: center; padding: 24px; margin-bottom: 16px; border-radius: 16px;
+  background: #2a2a4a; animation: pop 0.4s ease;
+}
+@keyframes pop { 0%{transform:scale(0.7); opacity:0} 100%{transform:scale(1); opacity:1} }
+.pack-result img { width: 140px; aspect-ratio: 3/4; object-fit: cover; border-radius: 10px; margin: 10px auto; display: block; }
+.form-group { margin-bottom: 12px; }
+.form-group label { display: block; font-size: 13px; color: #aaa; margin-bottom: 4px; }
+.form-group input, .form-group select {
+  width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #3a3a5a;
+  background: #2a2a4a; color: #fff; font-size: 15px;
+}
+.form-group input[type="file"] { padding: 8px; }
+.cooldown { text-align: center; font-size: 14px; color: #aaa; margin-bottom: 12px; }
+.stats { display: flex; gap: 8px; margin-bottom: 16px; }
+.stat { flex: 1; background: #2a2a4a; border-radius: 10px; padding: 10px; text-align: center; }
+.stat .num { font-size: 20px; font-weight: 700; color: #4a4aff; }
+.stat .lbl { font-size: 11px; color: #aaa; }
+.empty { text-align: center; color: #666; padding: 40px 0; font-size: 14px; }
+.toast {
+  position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%);
+  background: #4a4aff; color: #fff; padding: 12px 20px; border-radius: 12px;
+  font-size: 14px; opacity: 0; transition: opacity 0.3s; pointer-events: none; z-index: 999;
+}
+.toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<h1>🎴 Открытие паков</h1>
+
+<div class="tabs">
+  <button class="tab active" onclick="switchTab('open')">Открыть пак</button>
+  <button class="tab" onclick="switchTab('collection')">Коллекция</button>
+  <button class="tab" onclick="switchTab('add')">Добавить</button>
+</div>
+
+<!-- ПАНЕЛЬ ОТКРЫТИЯ ПАКА -->
+<div class="panel active" id="panel-open">
+  <div class="stats">
+    <div class="stat"><div class="num" id="stat-opened">0</div><div class="lbl">Открыто паков</div></div>
+    <div class="stat"><div class="num" id="stat-cards">0</div><div class="lbl">Карт в коллекции</div></div>
+  </div>
+  <div class="cooldown" id="cooldown-text"></div>
+  <button class="btn" id="open-btn" onclick="openPack()">📦 Открыть пак</button>
+  <div id="pack-result"></div>
+</div>
+
+<!-- ПАНЕЛЬ КОЛЛЕКЦИИ -->
+<div class="panel" id="panel-collection">
+  <div id="collection-grid" class="card-grid"></div>
+  <div class="empty" id="collection-empty">Коллекция пуста. Откройте первый пак!</div>
+</div>
+
+<!-- ПАНЕЛЬ ДОБАВЛЕНИЯ КАРТЫ -->
+<div class="panel" id="panel-add">
+  <h2>Добавить новую карту</h2>
+  <div class="form-group">
+    <label>Название карты</label>
+    <input type="text" id="add-name" placeholder="Например: Месси">
+  </div>
+  <div class="form-group">
+    <label>Редкость</label>
+    <select id="add-rarity">
+      <option value="common">Common (обычная)</option>
+      <option value="rare">Rare (редкая)</option>
+      <option value="epic">Epic (эпическая)</option>
+      <option value="legendary">Legendary (легендарная)</option>
+    </select>
+  </div>
+  <div class="form-group">
+    <label>Фото карты (необязательно)</label>
+    <input type="file" id="add-image" accept="image/*">
+  </div>
+  <button class="btn" onclick="addCard()">➕ Добавить карту</button>
+  <button class="btn" style="background:#5a3a3a;" onclick="clearAllCards()">🗑 Сбросить все карты</button>
+  <p style="font-size:12px;color:#888;margin-top:8px;">
+    Карты сохраняются локально на устройстве. Если фото не выбрано, используется заглушка.
+  </p>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ===== ДАННЫЕ ПО УМОЛЧАНИЮ =====
+const DEFAULT_CARDS = [
+  {id:1, name:"Обычная 1", rarity:"common", img:""},
+  {id:2, name:"Обычная 2", rarity:"common", img:""},
+  {id:3, name:"Обычная 3", rarity:"common", img:""},
+  {id:4, name:"Редкая 1", rarity:"rare", img:""},
+  {id:5, name:"Редкая 2", rarity:"rare", img:""},
+  {id:6, name:"Эпическая 1", rarity:"epic", img:""},
+  {id:7, name:"Легендарная 1", rarity:"legendary", img:""},
+];
+
+const RARITY_WEIGHTS = { common: 60, rare: 25, epic: 12, legendary: 3 };
+const RARITY_NAMES = { common:"Common", rare:"Rare", epic:"Epic", legendary:"Legendary" };
+const COOLDOWN_MS = 90000; // 90 секунд
+
+// ===== ХРАНИЛИЩЕ =====
+let cards = JSON.parse(localStorage.getItem('pack_cards') || 'null') || DEFAULT_CARDS;
+let collection = JSON.parse(localStorage.getItem('pack_collection') || '{}');
+let stats = JSON.parse(localStorage.getItem('pack_stats') || '{"opened":0}');
+let lastOpen = parseInt(localStorage.getItem('pack_last_open') || '0');
+
+function save() {
+  localStorage.setItem('pack_cards', JSON.stringify(cards));
+  localStorage.setItem('pack_collection', JSON.stringify(collection));
+  localStorage.setItem('pack_stats', JSON.stringify(stats));
+  localStorage.setItem('pack_last_open', String(lastOpen));
+}
+
+// ===== ВКЛАДКИ =====
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach((t,i) => t.classList.toggle('active', ['open','collection','add'][i]===name));
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('panel-'+name).classList.add('active');
+  if (name === 'collection') renderCollection();
+  if (name === 'open') updateStats();
+}
+
+// ===== ОТКРЫТИЕ ПАКА =====
+function pickRarity() {
+  const total = Object.values(RARITY_WEIGHTS).reduce((a,b)=>a+b,0);
+  let r = Math.random() * total;
+  for (const [rar, w] of Object.entries(RARITY_WEIGHTS)) {
+    if (r < w) return rar;
+    r -= w;
+  }
+  return 'common';
+}
+
+function openPack() {
+  const now = Date.now();
+  if (now - lastOpen < COOLDOWN_MS) { showToast('Подождите, пак ещё не готов'); return; }
+
+  const rarity = pickRarity();
+  let pool = cards.filter(c => c.rarity === rarity);
+  if (pool.length === 0) pool = cards;
+  if (pool.length === 0) { showToast('Нет карт! Добавьте карты во вкладке "Добавить"'); return; }
+
+  const card = pool[Math.floor(Math.random() * pool.length)];
+  collection[card.id] = (collection[card.id] || 0) + 1;
+  stats.opened++;
+  lastOpen = now;
+  save();
+
+  const imgSrc = card.img || placeholder(card.name, card.rarity);
+  document.getElementById('pack-result').innerHTML = `
+    <div class="pack-result">
+      <div style="font-size:13px;color:#aaa;">Вы получили:</div>
+      <img src="${imgSrc}" alt="${card.name}">
+      <div style="font-size:18px;font-weight:700;margin-top:6px;">${card.name}</div>
+      <div class="rarity-${card.rarity}" style="font-size:13px;font-weight:700;margin-top:4px;">
+        ${RARITY_NAMES[card.rarity]}
+      </div>
+    </div>`;
+  updateStats();
+  startCooldown();
+}
+
+function placeholder(name, rarity) {
+  const colors = { common:'#556', rare:'#268', epic:'#628', legendary:'#a70' };
+  const c = colors[rarity] || '#556';
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='300' height='400'>
+    <rect width='300' height='400' fill='${c}'/>
+    <text x='150' y='200' font-size='22' fill='white' text-anchor='middle' font-family='sans-serif'>${name}</text>
+  </svg>`;
+  return 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svg)));
+}
+
+function updateStats() {
+  document.getElementById('stat-opened').textContent = stats.opened;
+  const totalCards = Object.values(collection).reduce((a,b)=>a+b,0);
+  document.getElementById('stat-cards').textContent = totalCards;
+}
+
+// ===== КУЛДАУН =====
+let cooldownInterval = null;
+function startCooldown() {
+  clearInterval(cooldownInterval);
+  cooldownInterval = setInterval(() => {
+    const left = COOLDOWN_MS - (Date.now() - lastOpen);
+    const btn = document.getElementById('open-btn');
+    const txt = document.getElementById('cooldown-text');
+    if (left <= 0) {
+      btn.disabled = false; txt.textContent = ''; clearInterval(cooldownInterval);
+    } else {
+      btn.disabled = true;
+      txt.textContent = `Следующий пак через ${Math.ceil(left/1000)} сек`;
+    }
+  }, 200);
+}
+startCooldown();
+
+// ===== КОЛЛЕКЦИЯ =====
+function renderCollection() {
+  const grid = document.getElementById('collection-grid');
+  const empty = document.getElementById('collection-empty');
+  const items = cards.filter(c => collection[c.id]);
+  if (items.length === 0) { grid.innerHTML=''; empty.style.display='block'; return; }
+  empty.style.display='none';
+  grid.innerHTML = items.map(c => {
+    const imgSrc = c.img || placeholder(c.name, c.rarity);
+    return `<div class="card-item">
+      <img src="${imgSrc}" alt="${c.name}">
+      <div class="name">${c.name}</div>
+      <div class="rarity rarity-${c.rarity}">${RARITY_NAMES[c.rarity]} ×${collection[c.id]}</div>
+    </div>`;
+  }).join('');
+}
+
+// ===== ДОБАВЛЕНИЕ КАРТЫ =====
+function addCard() {
+  const name = document.getElementById('add-name').value.trim();
+  const rarity = document.getElementById('add-rarity').value;
+  const fileInput = document.getElementById('add-image');
+  if (!name) { showToast('Введите название карты'); return; }
+
+  const finish = (img) => {
+    const newCard = { id: Date.now(), name, rarity, img };
+    cards.push(newCard);
+    save();
+    document.getElementById('add-name').value = '';
+    document.getElementById('add-image').value = '';
+    showToast('Карта добавлена!');
+    updateStats();
+  };
+
+  if (fileInput.files && fileInput.files[0]) {
+    const reader = new FileReader();
+    reader.onload = e => finish(e.target.result);
+    reader.readAsDataURL(fileInput.files[0]);
+  } else {
+    finish('');
+  }
+}
+
+function clearAllCards() {
+  if (!confirm('Сбросить все карты и коллекцию к стандартным?')) return;
+  cards = JSON.parse(JSON.stringify(DEFAULT_CARDS));
+  collection = {};
+  stats = {opened:0};
+  lastOpen = 0;
+  save();
+  showToast('Всё сброшено');
+  renderCollection();
+  updateStats();
+}
+
+// ===== TOAST =====
+let toastTimer;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+// ===== ЗАПУСК =====
+updateStats();
+
+// ===== SERVICE WORKER =====
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(()=>{});
+  });
+}
+</script>
+</body>
+</html>
